@@ -1,3 +1,25 @@
+## Big picture
+
+It is mostly about syntactic sugar for `Catch/Throw` to cope well with `Messages/Failures`.
+
+Basic rules:
+
+- core symbols start with `M`: `MThrow`, `MFailureQ` etc. Sub-utilities do not e.g.: `MValidate`.
+- `MGenerate`, `MGenerateAll`, `MThrow`, `MThrowAll` have the same syntax with respect to Message/Failure related cases.  
+  - `-All` means that a `Message` will be issued too. That also implies only a valid message input can be used while simple `MThrow` can accept whatever input you give it.
+  - `Generate` just creates e.g. a `Failure` while `MThrow` throws is to a nearest enclosing `MCatch`.
+
+`MThrow` can take `Message` syntax with optional first element which will be a Failure's tag. 
+
+```Mathematica
+MCatch[     MThrow["500", General::invty, Method]    ]
+```
+> `Failure["500", <|"MessageTemplate" :> General::invty, "MessageParameters" -> {Method}|> ]`
+    
+Replace `MThrow` with `MThrowAll` and a message will be issued.
+ 
+Below is a more detailed symbols guide:
+
 ## Core symbols
 
 ### MFailureQ
@@ -115,14 +137,6 @@ I find unevaluated expressions hard to manage with respect to flow control so I 
 The idea behind those utilities originates from https://mathematica.stackexchange.com/q/116571/5478
 
 ```Mathematica
-StructUnmatchedPositions[
-  <|"a" -> <|"b" -> 2, "c"->3, "d" -> 4|>|>
-, KeyValuePattern[{"a" -> KeyValuePattern[{"b" -> _Integer, "c" -> _String, "d" -> _List}]}]  
-]
-```
-> `{ {Key["a"], Key["c"]}   ,   {Key["a"], Key["d"]} }`
-
-```Mathematica
 MValidate[
   <|"a" -> <|"b" -> 2, "c"->3, "d" -> 4|>|>
 , KeyValuePattern[{"a" -> KeyValuePattern[{"b" -> _Integer, "c" -> _Integer, "d" -> _Integer}]}]  
@@ -131,27 +145,43 @@ MValidate[
 > `True`
 
 ```Mathematica
-ClearAll[foo];
-$fooPatt = KeyValuePattern[{"a" -> _Integer}];
-foo // MValidateByDefault[ $fooPatt ]
-foo[ in: $fooPatt]:= in["a"]
-
-
-foo @ <|"a" -> 1|>
+MInvalidContents[
+  <|"a" -> <|"b" -> 2, "c" -> 3|>|>
+, KeyValuePattern[{
+    "a" ->    KeyValuePattern[{"b" -> _Integer, "c" -> _String, "d" -> _List}]
+  }]
+]    
 ```
-> `1`
+> ```
+> { {Key["a"], Key["c"]} -> MValidationResult[False, Integer]
+> , {Key["a"], Key["d"]} -> MValidationResult[False, Missing[]]
+> }
+> ```
+
+
 
 ```Mathematica
-foo @ <|"b" -> 1|>
-```
-> foo::invStruct: foo: Invalid values at positions:
-> {Key[a]}
-> Input needs to match:
->	<|a -> _Integer|>
+foo // ClearAll
+$fooPatt = KeyValuePattern[{"a" -> _Integer, "c" -> _String}];
 
-> `Failure["400", <|
-    "MessageTemplate" :> MessageName[foo, "invStruct"], 
-     "MessageParameters" -> {foo, "\t{Key[a]}", "\t<|a -> _Integer|>"}|>]`
+foo // MValidateByDefault[ $fooPatt ]
+
+foo[ in: $fooPatt]:= in["a"]
+
+foo @ <|"a" -> 1, "c" -> "c"|>
+
+foo @ <|"b" -> 1, "c" -> {1}|>
+```
+
+> `1`
+
+> `foo::InvalidArg`: Argument No. 1 has invalid structure at:<br>
+>	&ensp;&ensp;{Key[c]}	List <br>
+>	&ensp;&ensp;{Key[a]}	Missing[] <br>
+> It needs to match: <br>
+>	&ensp;&ensp;<|a -> _Integer, c -> _String|>
+
+> ```Failure[...]```
 
 ## Utilities
 
